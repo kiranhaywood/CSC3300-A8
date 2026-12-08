@@ -1,12 +1,4 @@
-main :: IO ()
-main = putStrLn "Hello, World!"
-
--- data NumC = NumC { r :: Double } deriving (Show, Eq)
--- data IdC = IdC { i :: String } deriving (Show, Eq)
--- data StrC = StrC { s :: String } deriving (Show, Eq)
--- data IfC = IfC { c :: ExprC, t :: ExprC, f :: ExprC } deriving (Show, Eq)
--- data AppC = AppC { c :: ExprC, args :: [ExprC] } deriving (Show, Eq)
--- data LambdaC = LambdaC { pl :: [IdC], b :: ExprC } deriving (Show, Eq)
+import Test.HUnit
 data ExprC = NumC { numc :: Double } 
             | IdC { idc :: String }
             | StrC { strc :: String }
@@ -15,10 +7,6 @@ data ExprC = NumC { numc :: Double }
             | LambdaC { paramc :: [String], bodyc :: ExprC }
             deriving (Show, Eq)
 
--- data NumV = NumV { r :: Double } deriving (Show, Eq)
--- data BoolV = BoolV { b :: Bool } deriving (Show, Eq)
--- data StrV = StrV { s :: String } deriving (Show, Eq)
--- data CloV = CloV { pc :: [String], b :: ExprC, clo_env :: Env } deriving (Show, Eq)
 data PrimOp = OpAdd | OpSub | OpMult | OpDiv | OpLe | OpSubStr | OpStrLen | OpEq | OpErr deriving (Show, Eq)
 data Value = NumV { numv :: Double } 
             | BoolV { boolv :: Bool } 
@@ -30,6 +18,7 @@ data Value = NumV { numv :: Double }
 data Env = Env { le :: [Binding] } deriving (Show, Eq)
 data Binding = Binding { paramb :: String, valueb :: Value } deriving (Show, Eq)
 
+-- top level environment
 top_env :: Env
 top_env = Env { le = [Binding "+" (PrimV OpAdd), Binding "-" (PrimV OpSub), 
                     Binding "*" (PrimV OpMult), Binding "/" (PrimV OpDiv), 
@@ -38,3 +27,91 @@ top_env = Env { le = [Binding "+" (PrimV OpAdd), Binding "-" (PrimV OpSub),
                     Binding "substring" (PrimV OpSubStr), Binding "strlen" (PrimV OpStrLen), 
                     Binding "error" (PrimV OpErr)]}
 
+-- converts the AST to a Value
+-- need an arrow between every parameter in the definition, the last element is still the return
+-- note a lot less parens needed, but indentation matters now
+interp :: ExprC -> Env -> Value
+interp exp env = case exp of
+    NumC n -> NumV n
+    StrC s -> StrV s
+    IdC s -> (find_param_env s env)
+    IfC c t f -> case (interp c env) of
+        BoolV True -> (interp t env)
+        BoolV False -> (interp f env)
+        _ -> error "interp IfC non boolean result"
+    LambdaC p b -> CloV p b env
+    AppC f a -> 
+        -- it's like local in DRMG
+        let funval = (interp f env)
+            argv = map (\(arg) -> (interp arg env)) a
+        in case funval of
+            CloV p b clo_env | (length p) == (length argv) -> let new_env = (extend_env clo_env p argv)
+                                                            in (interp b new_env)
+                            | otherwise -> error "interp AppC inequal parameters/arguments" 
+            PrimV v -> (prim_eval v argv)
+            _ -> error "interp got wrong funval"
+
+-- helper function for primitives,
+-- cons combine the operator and arguments because I think that makes it easier to check types
+prim_eval :: PrimOp -> [Value] -> Value
+prim_eval v l = case (v, l) of
+    (OpAdd, [NumV ls, NumV rs]) -> NumV (ls + rs)
+    (OpSub, [NumV ls, NumV rs]) -> NumV (ls - rs)
+    (OpMult, [NumV ls, NumV rs]) -> NumV (ls * rs)
+    (OpDiv, [NumV ls, NumV rs]) -> NumV (ls / rs)
+    (OpLe, [NumV ls, NumV rs]) -> BoolV (ls <= rs)
+    (OpEq, [ls, rs]) -> BoolV (ls == rs)
+    (OpStrLen, [StrV s]) -> NumV (fromIntegral (length s))
+    (OpSubStr, [StrV s, NumV start, NumV stop]) 
+        | and [fromInteger (round start) == start,
+            fromInteger (round stop) == stop,
+            start <= stop, (round stop) <= (length s)] -> StrV (drop (round start) (take (round stop) s))
+        | otherwise -> error "prim_eval bad substring arguments"
+    (OpErr, [e]) -> error (serialize e)
+    _ -> error "prim_eval got wrong arguments"
+
+-- helper function for finding parameters in the environment
+-- (x:xs) is equivalent to (cons l r), also a good example of guard statements
+find_param_env :: String -> Env -> Value
+find_param_env s env = case env of
+    Env e -> case e of
+        (x:xs) -> case x of 
+            Binding p v | p==s -> v
+                        | otherwise -> (find_param_env s (Env xs))
+        [] -> error "find_param_env parameter not found"
+
+-- helper function for extending the environment in the case of a closure
+-- zipWith is used because there is some annoying stuff with multiple parameters in a lambda and lists
+extend_env :: Env -> [String] -> [Value] -> Env
+extend_env env p r = case env of
+    Env e -> (Env (zipWith Binding p r ++ e))
+
+-- helper function to show the output and for test cases
+serialize :: Value -> String
+serialize v = case v of 
+    NumV n -> show n
+    StrV s -> show s
+    BoolV b -> show b
+    CloV c b e -> "#<procedure>"
+    PrimV o -> "#<primop>"
+
+-- not really the same functionality, does not parse anything
+top_interp :: ExprC -> String
+top_interp e = (serialize (interp e top_env))
+
+-- If someone has a better solution for these test cases that would be great
+-- I don't know how to make a requirements folder 
+-- I had to run this for the test cases: cabal install --lib HUnit
+testNum = "4.0" ~=? top_interp (NumC 4)
+testStr = "\"hello\"" ~=? top_interp (StrC "hello")
+testBool = "True" ~=? top_interp (IdC "true")
+testIf = "5.0" ~=? top_interp (IfC (AppC (IdC "<=") [(NumC 5), (NumC 6)]) 
+                                (AppC (IdC "+") [(NumC 2), (NumC 3)]) (IdC "false"))
+testLambda = "#<procedure>" ~=? top_interp (LambdaC ["a", "b"] (AppC (IdC "+") [(IdC "a"), (IdC "b")]))
+testApp = "23.0" ~=? top_interp (AppC (LambdaC ["a", "b"] (AppC (IdC "+") [(IdC "a"), (IdC "b")])) [(NumC 10), (NumC 13)])
+
+tests :: Test
+tests = TestList [TestLabel "testInterp" testNum, testStr, testBool, testIf, testLambda, testApp]
+
+main :: IO Counts
+main = runTestTT tests
