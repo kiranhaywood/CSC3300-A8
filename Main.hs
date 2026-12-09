@@ -1,75 +1,91 @@
 import Test.HUnit
+import Control.Exception
+import Data.List (isInfixOf)
 
-data ExprC = NumC { numc :: Double } 
-            | IdC { idc :: String }
-            | StrC { strc :: String }
-            | IfC { ifc :: ExprC, truec :: ExprC, falsec :: ExprC }
-            | AppC { appc :: ExprC, argsc :: [ExprC] }
-            | LambdaC { paramc :: [String], bodyc :: ExprC }
+-- Expressions
+data ExprC = NumC Double 
+            | IdC String
+            | StrC String
+            | IfC ExprC ExprC ExprC
+            | AppC ExprC [ExprC]
+            | LamC [String] ExprC
             deriving (Show, Eq)
 
+-- Values
 data PrimOp = OpAdd | OpSub | OpMult | OpDiv | OpLe | OpSubStr | OpStrLen | OpEq | OpErr deriving (Show, Eq)
-data Value = NumV { numv :: Double } 
-            | BoolV { boolv :: Bool } 
-            | StrV { strv :: String } 
-            | CloV { clov :: [String], bodyv :: ExprC, clo_env :: Env } 
-            | PrimV { op :: PrimOp } 
+data Value = NumV Double
+            | BoolV Bool
+            | StrV String
+            | CloV [String] ExprC Env
+            | PrimV PrimOp
             deriving (Show, Eq)
 
-data Env = Env { le :: [Binding] } deriving (Show, Eq)
-data Binding = Binding { paramb :: String, valueb :: Value } deriving (Show, Eq)
+-- Environment
+data Env = Env [Binding] deriving (Show, Eq)
+data Binding = Binding String Value deriving (Show, Eq)
 
--- top level environment
 top_env :: Env
-top_env = Env { le = [Binding "+" (PrimV OpAdd), Binding "-" (PrimV OpSub), 
-                    Binding "*" (PrimV OpMult), Binding "/" (PrimV OpDiv), 
-                    Binding "<=" (PrimV OpLe), Binding "equal?" (PrimV OpEq), 
-                    Binding "true" (BoolV True), Binding "false" (BoolV False), 
-                    Binding "substring" (PrimV OpSubStr), Binding "strlen" (PrimV OpStrLen), 
-                    Binding "error" (PrimV OpErr)]}
+top_env = Env [
+    Binding "+" (PrimV OpAdd), 
+    Binding "-" (PrimV OpSub), 
+    Binding "*" (PrimV OpMult), 
+    Binding "/" (PrimV OpDiv), 
+    Binding "<=" (PrimV OpLe), 
+    Binding "equal?" (PrimV OpEq), 
+    Binding "true" (BoolV True), 
+    Binding "false" (BoolV False), 
+    Binding "substring" (PrimV OpSubStr), 
+    Binding "strlen" (PrimV OpStrLen), 
+    Binding "error" (PrimV OpErr)]
+
 
 -- converts the AST to a Value
 -- need an arrow between every parameter in the definition, the last element is still the return
 -- note a lot less parens needed, but indentation matters now
 interp :: ExprC -> Env -> Value
-interp exp env = case exp of
+interp e env = case e of
     NumC n -> NumV n
+    IdC name -> (find_param_env name env)
     StrC s -> StrV s
-    IdC s -> (find_param_env s env)
-    IfC c t f -> case (interp c env) of
+    IfC test t f -> case (interp test env) of
         BoolV True -> (interp t env)
         BoolV False -> (interp f env)
-        _ -> error "interp IfC non boolean result"
-    LambdaC p b -> CloV p b env
-    AppC f a -> 
-        -- it's like local in DRMG
-        let funval = (interp f env)
-            argv = map (\(arg) -> (interp arg env)) a
+        _ -> error ("interp: IfC test does not evaluate to boolean: " ++ show e)
+    LamC params body -> CloV params body env
+    AppC fun args -> 
+        let funval = (interp fun env)
+            argvals = map (\(arg) -> (interp arg env)) args
         in case funval of
-            CloV p b clo_env | (length p) == (length argv) -> let new_env = (extend_env clo_env p argv)
-                                                            in (interp b new_env)
-                            | otherwise -> error "interp AppC inequal parameters/arguments" 
-            PrimV v -> (prim_eval v argv)
-            _ -> error "interp got wrong funval"
+            CloV params body clo_env | (length params) == (length argvals) -> (interp body (extend_env clo_env params argvals))
+                            | otherwise -> error ("interp: AppC parameter and argument lengths don't match" ++ show e)
+            PrimV op -> (prim_eval op argvals)
+            _ -> error ("interp: AppC function does not evaluate to CloV or PrimV" ++ show e)
 
--- helper function for primitives,
--- cons combine the operator and arguments because I think that makes it easier to check types
+
+-- Returns the value returned from applying an operation to its args
 prim_eval :: PrimOp -> [Value] -> Value
-prim_eval v l = case (v, l) of
-    (OpAdd, [NumV ls, NumV rs]) -> NumV (ls + rs)
-    (OpSub, [NumV ls, NumV rs]) -> NumV (ls - rs)
-    (OpMult, [NumV ls, NumV rs]) -> NumV (ls * rs)
-    (OpDiv, [NumV ls, NumV rs]) -> NumV (ls / rs)
-    (OpLe, [NumV ls, NumV rs]) -> BoolV (ls <= rs)
-    (OpEq, [ls, rs]) -> BoolV (ls == rs)
+prim_eval op args = case (op, args) of
+    (OpAdd, [NumV a, NumV b]) -> NumV (a + b)
+    (OpSub, [NumV a, NumV b]) -> NumV (a - b)
+    (OpMult, [NumV a, NumV b]) -> NumV (a * b)
+    (OpDiv, [NumV a, NumV b]) -> NumV (a / b)
+    (OpLe, [NumV a, NumV b]) -> BoolV (a <= b)
+    (OpEq, [NumV a, NumV b]) -> BoolV (a == b)
+    (OpEq, [BoolV a, BoolV b]) -> BoolV (a == b)
+    (OpEq, [StrV a, StrV b]) -> BoolV (a == b)
+    (OpEq, [a, b]) -> BoolV False
     (OpStrLen, [StrV s]) -> NumV (fromIntegral (length s))
     (OpSubStr, [StrV s, NumV start, NumV stop]) 
-        | and [fromInteger (round start) == start,
-            fromInteger (round stop) == stop,
-            start <= stop, (round stop) <= (length s)] -> StrV (drop (round start) (take (round stop) s))
-        | otherwise -> error "prim_eval bad substring arguments"
+        | fromInteger (round start) == start 
+        && fromInteger (round stop) == stop
+        && start >= 0
+        && start <= stop
+        && stop <= (fromIntegral (length s))
+            -> StrV (drop (round start) (take (round stop) s))
+        | otherwise -> error ("prim_eval: invalid substring arguments: " ++ s ++ " from " ++ show (round start) ++ " to " ++ show (round stop))
     (OpErr, [e]) -> error (serialize e)
-    _ -> error "prim_eval got wrong arguments"
+    _ -> error ("prim_eval: invalid operation: " ++ show op ++ " " ++ show args)
+
 
 -- helper function for finding parameters in the environment
 -- (x:xs) is equivalent to (cons l r), also a good example of guard statements
@@ -81,11 +97,13 @@ find_param_env s env = case env of
                         | otherwise -> (find_param_env s (Env xs))
         [] -> error "find_param_env parameter not found"
 
+
 -- helper function for extending the environment in the case of a closure
 -- zipWith is used because there is some annoying stuff with multiple parameters in a lambda and lists
 extend_env :: Env -> [String] -> [Value] -> Env
 extend_env env p r = case env of
     Env e -> (Env (zipWith Binding p r ++ e))
+
 
 -- helper function to show the output and for test cases
 serialize :: Value -> String
@@ -96,29 +114,55 @@ serialize v = case v of
     CloV c b e -> "#<procedure>"
     PrimV o -> "#<primop>"
 
--- not really the same functionality, does not parse anything
-top_interp :: ExprC -> String
-top_interp e = (serialize (interp e top_env))
 
 
 
+
+
+assertError :: String -> a -> Assertion
+assertError expected expression = do
+    result <- try (evaluate expression >> return ())
+              :: IO (Either ErrorCall ())
+    case result of
+        Left err ->
+            assertBool ("Unexpected error: " ++ show err)
+                (expected `isInfixOf` show err)
+        Right _ ->
+            assertFailure "Expected an error, but none occurred"
 
 
 tests :: Test
 tests = TestList [ 
-    TestCase (assertEqual "Interp NumC" (NumV 4) (interp (NumC 4) top_env)), 
-    TestCase (assertEqual "Interp IdC" (BoolV True) (interp (IdC "true") top_env)), 
-    TestCase (assertEqual "Interp StrC" (StrV "hello") (interp (StrC "hello") top_env)),
-    TestCase (assertEqual "Interp IfC True" (NumV 1) (interp (IfC (IdC "true") (NumC 1) (NumC 2)) top_env)),
-    TestCase (assertEqual "Interp IfC False" (StrV "2") (interp (IfC (IdC "false") (StrC "1") (StrC "2")) top_env)),
-    TestCase (assertEqual "Interp AppC +" (NumV 13) (interp (AppC (IdC "+") [(NumC 4), (NumC 9)]) top_env)),
-    TestCase (assertEqual "Interp AppC substring" (StrV "llo") (interp (AppC (IdC "substring") [(StrC "Hello World"), (NumC 2), (NumC 5)]) top_env)),
-    TestCase (assertEqual "Interp LambdaC >=" (CloV ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")]) top_env) (interp (LambdaC ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")])) top_env)),
-    TestCase (assertEqual "Interp Apply LambdaC >=" (BoolV True) (interp (AppC (LambdaC ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")])) [(NumC 3), (NumC (-2))]) top_env))
+    TestCase (assertEqual "interp NumC" (NumV 4) (interp (NumC 4) top_env)), 
+    TestCase (assertEqual "interp IdC" (BoolV True) (interp (IdC "true") top_env)), 
+    TestCase (assertEqual "interp StrC" (StrV "hello") (interp (StrC "hello") top_env)),
+    TestCase (assertEqual "interp IfC True" (NumV 1) (interp (IfC (IdC "true") (NumC 1) (NumC 2)) top_env)),
+    TestCase (assertEqual "interp IfC False" (StrV "2") (interp (IfC (IdC "false") (StrC "1") (StrC "2")) top_env)),
+    TestCase (assertEqual "interp AppC +" (NumV 13) (interp (AppC (IdC "+") [(NumC 4), (NumC 9)]) top_env)),
+    TestCase (assertEqual "interp AppC substring" (StrV "llo") (interp (AppC (IdC "substring") [(StrC "Hello World"), (NumC 2), (NumC 5)]) top_env)),
+    TestCase (assertEqual "interp LamC >=" (CloV ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")]) top_env) (interp (LamC ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")])) top_env)),
+    TestCase (assertEqual "interp Apply LamC >=" (BoolV True) (interp (AppC (LamC ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")])) [(NumC 3), (NumC (-2))]) top_env)),
+    TestCase (assertError "interp: IfC test does not evaluate to boolean" (interp (IfC (NumC 5) (NumC 1) (NumC 2)) top_env)),
+    TestCase (assertError "interp: AppC parameter and argument lengths don't match" (interp (AppC (LamC ["x"] (IdC "x")) [(NumC 22), (NumC 15)]) top_env)),
+    TestCase (assertError "interp: AppC function does not evaluate to CloV or PrimV" (interp (AppC (IdC "false") [(NumC 3)]) top_env)),
+
+    TestCase (assertEqual "prim_eval +" (NumV 6) (prim_eval OpAdd [(NumV 2), (NumV 4)])),
+    TestCase (assertEqual "prim_eval -" (NumV (-2)) (prim_eval OpSub [(NumV 2), (NumV 4)])),
+    TestCase (assertEqual "prim_eval *" (NumV 8) (prim_eval OpMult [(NumV 2), (NumV 4)])),
+    TestCase (assertEqual "prim_eval /" (NumV 0.5) (prim_eval OpDiv [(NumV 2), (NumV 4)])),
+    TestCase (assertEqual "prim_eval <=" (BoolV True) (prim_eval OpLe [(NumV 2), (NumV 4)])),
+    TestCase (assertEqual "prim_eval substring" (StrV " two") (prim_eval OpSubStr [(StrV "one two three"), (NumV 3), (NumV 7)])),
+    TestCase (assertEqual "prim_eval strlen" (NumV 13) (prim_eval OpStrLen [(StrV "one two three")])),
+    TestCase (assertEqual "prim_eval =" (BoolV False) (prim_eval OpEq [(NumV 2), (NumV 4)])),
+    TestCase (assertEqual "prim_eval =" (BoolV True) (prim_eval OpEq [(StrV "hello"), (StrV "hello")])),
+    TestCase (assertEqual "prim_eval =" (BoolV True) (prim_eval OpEq [(BoolV False), (BoolV False)])),
+    TestCase (assertEqual "prim_eval =" (BoolV False) (prim_eval OpEq [(PrimV OpSub), (PrimV OpSub)])),
+    TestCase (assertError "prim_eval: invalid substring arguments: hello from 5 to 3" (prim_eval OpSubStr [(StrV "hello"), (NumV 5), (NumV 3)])),
+    TestCase (assertError "test error" (prim_eval OpErr [(StrV "test error")])),
+    TestCase (assertError "prim_eval: invalid operation: OpAdd" (prim_eval OpAdd [(StrV "hello"), (NumV 2)]))
+
     
     ]
-
-
 
 
 
