@@ -115,10 +115,7 @@ serialize v = case v of
     PrimV o -> "#<primop>"
 
 
-
-
-
-
+-- Checks whether expected is contained inside the error returned from evaluating expression
 assertError :: String -> a -> Assertion
 assertError expected expression = do
     result <- try (evaluate expression >> return ())
@@ -130,7 +127,7 @@ assertError expected expression = do
         Right _ ->
             assertFailure "Expected an error, but none occurred"
 
-
+-- Test Cases
 tests :: Test
 tests = TestList [ 
     TestCase (assertEqual "interp NumC" (NumV 4) (interp (NumC 4) top_env)), 
@@ -160,11 +157,8 @@ tests = TestList [
     TestCase (assertError "prim_eval: invalid substring arguments: hello from 5 to 3" (prim_eval OpSubStr [(StrV "hello"), (NumV 5), (NumV 3)])),
     TestCase (assertError "test error" (prim_eval OpErr [(StrV "test error")])),
     TestCase (assertError "prim_eval: invalid operation: OpAdd" (prim_eval OpAdd [(StrV "hello"), (NumV 2)]))
-
     
     ]
-
-
 
 
 
