@@ -1,4 +1,5 @@
 import Test.HUnit
+
 data ExprC = NumC { numc :: Double } 
             | IdC { idc :: String }
             | StrC { strc :: String }
@@ -99,19 +100,31 @@ serialize v = case v of
 top_interp :: ExprC -> String
 top_interp e = (serialize (interp e top_env))
 
--- If someone has a better solution for these test cases that would be great
--- I don't know how to make a requirements folder 
--- I had to run this for the test cases: cabal install --lib HUnit
-testNum = "4.0" ~=? top_interp (NumC 4)
-testStr = "\"hello\"" ~=? top_interp (StrC "hello")
-testBool = "True" ~=? top_interp (IdC "true")
-testIf = "5.0" ~=? top_interp (IfC (AppC (IdC "<=") [(NumC 5), (NumC 6)]) 
-                                (AppC (IdC "+") [(NumC 2), (NumC 3)]) (IdC "false"))
-testLambda = "#<procedure>" ~=? top_interp (LambdaC ["a", "b"] (AppC (IdC "+") [(IdC "a"), (IdC "b")]))
-testApp = "23.0" ~=? top_interp (AppC (LambdaC ["a", "b"] (AppC (IdC "+") [(IdC "a"), (IdC "b")])) [(NumC 10), (NumC 13)])
+
+
+
 
 tests :: Test
-tests = TestList [TestLabel "testInterp" testNum, testStr, testBool, testIf, testLambda, testApp]
+tests = TestList [ 
+    TestCase (assertEqual "Interp NumC" (NumV 4) (interp (NumC 4) top_env)), 
+    TestCase (assertEqual "Interp IdC" (BoolV True) (interp (IdC "true") top_env)), 
+    TestCase (assertEqual "Interp StrC" (StrV "hello") (interp (StrC "hello") top_env)),
+    TestCase (assertEqual "Interp IfC True" (NumV 1) (interp (IfC (IdC "true") (NumC 1) (NumC 2)) top_env)),
+    TestCase (assertEqual "Interp IfC False" (StrV "2") (interp (IfC (IdC "false") (StrC "1") (StrC "2")) top_env)),
+    TestCase (assertEqual "Interp AppC +" (NumV 13) (interp (AppC (IdC "+") [(NumC 4), (NumC 9)]) top_env)),
+    TestCase (assertEqual "Interp AppC substring" (StrV "llo") (interp (AppC (IdC "substring") [(StrC "Hello World"), (NumC 2), (NumC 5)]) top_env)),
+    TestCase (assertEqual "Interp LambdaC >=" (CloV ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")]) top_env) (interp (LambdaC ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")])) top_env)),
+    TestCase (assertEqual "Interp Apply LambdaC >=" (BoolV True) (interp (AppC (LambdaC ["x", "y"] (AppC (IdC "<=") [(IdC "y"), (IdC "x")])) [(NumC 3), (NumC (-2))]) top_env))
+    
+    ]
+
+
+
+
+
+
+
 
 main :: IO Counts
 main = runTestTT tests
+
