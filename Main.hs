@@ -1,3 +1,7 @@
+-- for coverage, run 
+-- ghc -fhpc Main.hs -o program
+-- ./program
+-- hpc markup program.tix
 import Test.HUnit
 import Control.Exception
 import Data.List (isInfixOf)
