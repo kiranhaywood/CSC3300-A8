@@ -1,7 +1,11 @@
 -- for coverage, run 
+-- rm -f program.tix
 -- ghc -fhpc Main.hs -o program
 -- ./program
 -- hpc markup program.tix
+
+-- for the top level declarations
+-- hpc report program.tix --decl-list
 import Test.HUnit
 import Control.Exception
 import Data.List (isInfixOf)
@@ -160,8 +164,19 @@ tests = TestList [
     TestCase (assertEqual "prim_eval =" (BoolV False) (prim_eval OpEq [(PrimV OpSub), (PrimV OpSub)])),
     TestCase (assertError "prim_eval: invalid substring arguments: hello from 5 to 3" (prim_eval OpSubStr [(StrV "hello"), (NumV 5), (NumV 3)])),
     TestCase (assertError "test error" (prim_eval OpErr [(StrV "test error")])),
-    TestCase (assertError "prim_eval: invalid operation: OpAdd" (prim_eval OpAdd [(StrV "hello"), (NumV 2)]))
-    
+    TestCase (assertError "prim_eval: invalid operation: OpAdd" (prim_eval OpAdd [(StrV "hello"), (NumV 2)])),
+    TestCase (assertEqual "show ExprC" "NumC 1.0" (show (NumC 1))),
+    TestCase (assertBool "equal ExprC" (NumC 1 == NumC 1)),
+    TestCase (assertBool "values are not equal (not equal test)" (NumV 1 /= NumV 2)),
+    TestCase (assertBool "expressions differ" (NumC 1 /= NumC 2)),
+    TestCase (assertBool "operations differ" (OpAdd /= OpSub)),
+    TestCase (assertBool "environments differ" (Env [] /= top_env)),
+    TestCase (assertBool "bindings differ" (Binding "x" (NumV 1) /= Binding "y" (NumV 1))),
+    TestCase (assertEqual "serialize number" "4.0" (serialize (NumV 4))),
+    TestCase (assertEqual "serialize string" "\"hello\"" (serialize (StrV "hello"))),
+    TestCase (assertEqual "serialize boolean" "True" (serialize (BoolV True))),
+    TestCase (assertEqual "serialize closure" "#<procedure>" (serialize (CloV ["x"] (IdC "x") top_env))),
+    TestCase (assertEqual "serialize primitive" "#<primop>" (serialize (PrimV OpAdd)))
     ]
 
 

@@ -17,174 +17,190 @@ span.spaces    { background: white }
 <span class="decl"><span class="nottickedoff">never executed</span> <span class="tickonlytrue">always true</span> <span class="tickonlyfalse">always false</span></span>
 </pre>
 <pre>
-<span class="lineno">    1 </span>import Test.HUnit
-<span class="lineno">    2 </span>import Control.Exception
-<span class="lineno">    3 </span>import Data.List (isInfixOf)
-<span class="lineno">    4 </span>
-<span class="lineno">    5 </span>-- Expressions
-<span class="lineno">    6 </span>data ExprC = NumC Double 
-<span class="lineno">    7 </span>            | IdC String
-<span class="lineno">    8 </span>            | StrC String
-<span class="lineno">    9 </span>            | IfC ExprC ExprC ExprC
-<span class="lineno">   10 </span>            | AppC ExprC [ExprC]
-<span class="lineno">   11 </span>            | LamC [String] ExprC
-<span class="lineno">   12 </span>            deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>)
-<span class="lineno">   13 </span>
-<span class="lineno">   14 </span>-- Values
-<span class="lineno">   15 </span>data PrimOp = OpAdd | OpSub | OpMult | OpDiv | OpLe | OpSubStr | OpStrLen | OpEq | OpErr deriving (<span class="decl"><span class="istickedoff"><span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>)
-<span class="lineno">   16 </span>data Value = NumV Double
-<span class="lineno">   17 </span>            | BoolV Bool
-<span class="lineno">   18 </span>            | StrV String
-<span class="lineno">   19 </span>            | CloV [String] ExprC Env
-<span class="lineno">   20 </span>            | PrimV PrimOp
-<span class="lineno">   21 </span>            deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>)
-<span class="lineno">   22 </span>
-<span class="lineno">   23 </span>-- Environment
-<span class="lineno">   24 </span>data Env = Env [Binding] deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>)
-<span class="lineno">   25 </span>data Binding = Binding String Value deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Eq</span></span></span></span>)
-<span class="lineno">   26 </span>
-<span class="lineno">   27 </span>top_env :: Env
-<span class="lineno">   28 </span><span class="decl"><span class="istickedoff">top_env = Env [</span>
-<span class="lineno">   29 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;+&quot; (PrimV OpAdd), </span>
-<span class="lineno">   30 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;-&quot; (PrimV OpSub), </span>
-<span class="lineno">   31 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;*&quot; (PrimV OpMult), </span>
-<span class="lineno">   32 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;/&quot; (PrimV OpDiv), </span>
-<span class="lineno">   33 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;&lt;=&quot; (PrimV OpLe), </span>
-<span class="lineno">   34 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;equal?&quot; (PrimV OpEq), </span>
-<span class="lineno">   35 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;true&quot; (BoolV True), </span>
-<span class="lineno">   36 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;false&quot; (BoolV False), </span>
-<span class="lineno">   37 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;substring&quot; (PrimV OpSubStr), </span>
-<span class="lineno">   38 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;strlen&quot; (PrimV OpStrLen), </span>
-<span class="lineno">   39 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;error&quot; (PrimV OpErr)]</span></span>
-<span class="lineno">   40 </span>
-<span class="lineno">   41 </span>
-<span class="lineno">   42 </span>-- converts the AST to a Value
-<span class="lineno">   43 </span>-- need an arrow between every parameter in the definition, the last element is still the return
-<span class="lineno">   44 </span>-- note a lot less parens needed, but indentation matters now
-<span class="lineno">   45 </span>interp :: ExprC -&gt; Env -&gt; Value
-<span class="lineno">   46 </span><span class="decl"><span class="istickedoff">interp e env = case e of</span>
-<span class="lineno">   47 </span><span class="spaces">    </span><span class="istickedoff">NumC n -&gt; NumV n</span>
-<span class="lineno">   48 </span><span class="spaces">    </span><span class="istickedoff">IdC name -&gt; (find_param_env name env)</span>
-<span class="lineno">   49 </span><span class="spaces">    </span><span class="istickedoff">StrC s -&gt; StrV s</span>
-<span class="lineno">   50 </span><span class="spaces">    </span><span class="istickedoff">IfC test t f -&gt; case (interp test env) of</span>
-<span class="lineno">   51 </span><span class="spaces">        </span><span class="istickedoff">BoolV True -&gt; (interp t <span class="nottickedoff">env</span>)</span>
-<span class="lineno">   52 </span><span class="spaces">        </span><span class="istickedoff">BoolV False -&gt; (interp f <span class="nottickedoff">env</span>)</span>
-<span class="lineno">   53 </span><span class="spaces">        </span><span class="istickedoff">_ -&gt; error (&quot;interp: IfC test does not evaluate to boolean: &quot; ++ <span class="nottickedoff">show e</span>)</span>
-<span class="lineno">   54 </span><span class="spaces">    </span><span class="istickedoff">LamC params body -&gt; CloV params body env</span>
-<span class="lineno">   55 </span><span class="spaces">    </span><span class="istickedoff">AppC fun args -&gt; </span>
-<span class="lineno">   56 </span><span class="spaces">        </span><span class="istickedoff">let funval = (interp fun env)</span>
-<span class="lineno">   57 </span><span class="spaces">            </span><span class="istickedoff">argvals = map (\(arg) -&gt; (interp arg env)) args</span>
-<span class="lineno">   58 </span><span class="spaces">        </span><span class="istickedoff">in case funval of</span>
-<span class="lineno">   59 </span><span class="spaces">            </span><span class="istickedoff">CloV params body clo_env | (length params) == (length argvals) -&gt; (interp body (extend_env clo_env params argvals))</span>
-<span class="lineno">   60 </span><span class="spaces">                            </span><span class="istickedoff">| <span class="tickonlytrue">otherwise</span> -&gt; error (&quot;interp: AppC parameter and argument lengths don't match&quot; ++ <span class="nottickedoff">show e</span>)</span>
-<span class="lineno">   61 </span><span class="spaces">            </span><span class="istickedoff">PrimV op -&gt; (prim_eval op argvals)</span>
-<span class="lineno">   62 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; error (&quot;interp: AppC function does not evaluate to CloV or PrimV&quot; ++ <span class="nottickedoff">show e</span>)</span></span>
-<span class="lineno">   63 </span>
-<span class="lineno">   64 </span>
-<span class="lineno">   65 </span>-- Returns the value returned from applying an operation to its args
-<span class="lineno">   66 </span>prim_eval :: PrimOp -&gt; [Value] -&gt; Value
-<span class="lineno">   67 </span><span class="decl"><span class="istickedoff">prim_eval op args = case (op, args) of</span>
-<span class="lineno">   68 </span><span class="spaces">    </span><span class="istickedoff">(OpAdd, [NumV a, NumV b]) -&gt; NumV (a + b)</span>
-<span class="lineno">   69 </span><span class="spaces">    </span><span class="istickedoff">(OpSub, [NumV a, NumV b]) -&gt; NumV (a - b)</span>
-<span class="lineno">   70 </span><span class="spaces">    </span><span class="istickedoff">(OpMult, [NumV a, NumV b]) -&gt; NumV (a * b)</span>
-<span class="lineno">   71 </span><span class="spaces">    </span><span class="istickedoff">(OpDiv, [NumV a, NumV b]) -&gt; NumV (a / b)</span>
-<span class="lineno">   72 </span><span class="spaces">    </span><span class="istickedoff">(OpLe, [NumV a, NumV b]) -&gt; BoolV (a &lt;= b)</span>
-<span class="lineno">   73 </span><span class="spaces">    </span><span class="istickedoff">(OpEq, [NumV a, NumV b]) -&gt; BoolV (a == b)</span>
-<span class="lineno">   74 </span><span class="spaces">    </span><span class="istickedoff">(OpEq, [BoolV a, BoolV b]) -&gt; BoolV (a == b)</span>
-<span class="lineno">   75 </span><span class="spaces">    </span><span class="istickedoff">(OpEq, [StrV a, StrV b]) -&gt; BoolV (a == b)</span>
-<span class="lineno">   76 </span><span class="spaces">    </span><span class="istickedoff">(OpEq, [a, b]) -&gt; BoolV False</span>
-<span class="lineno">   77 </span><span class="spaces">    </span><span class="istickedoff">(OpStrLen, [StrV s]) -&gt; NumV (fromIntegral (length s))</span>
-<span class="lineno">   78 </span><span class="spaces">    </span><span class="istickedoff">(OpSubStr, [StrV s, NumV start, NumV stop]) </span>
-<span class="lineno">   79 </span><span class="spaces">        </span><span class="istickedoff">| fromInteger (round start) == start </span>
-<span class="lineno">   80 </span><span class="spaces">        </span><span class="istickedoff">&amp;&amp; fromInteger (round stop) == stop</span>
-<span class="lineno">   81 </span><span class="spaces">        </span><span class="istickedoff">&amp;&amp; start &gt;= 0</span>
-<span class="lineno">   82 </span><span class="spaces">        </span><span class="istickedoff">&amp;&amp; start &lt;= stop</span>
-<span class="lineno">   83 </span><span class="spaces">        </span><span class="istickedoff">&amp;&amp; stop &lt;= (fromIntegral (length s))</span>
-<span class="lineno">   84 </span><span class="spaces">            </span><span class="istickedoff">-&gt; StrV (drop (round start) (take (round stop) s))</span>
-<span class="lineno">   85 </span><span class="spaces">        </span><span class="istickedoff">| <span class="tickonlytrue">otherwise</span> -&gt; error (&quot;prim_eval: invalid substring arguments: &quot; ++ s ++ &quot; from &quot; ++ show (round start) ++ &quot; to &quot; ++ show (round stop))</span>
-<span class="lineno">   86 </span><span class="spaces">    </span><span class="istickedoff">(OpErr, [e]) -&gt; error (serialize e)</span>
-<span class="lineno">   87 </span><span class="spaces">    </span><span class="istickedoff">_ -&gt; error (&quot;prim_eval: invalid operation: &quot; ++ show op ++ <span class="nottickedoff">&quot; &quot; ++ show args</span>)</span></span>
-<span class="lineno">   88 </span>
-<span class="lineno">   89 </span>
-<span class="lineno">   90 </span>-- helper function for finding parameters in the environment
-<span class="lineno">   91 </span>-- (x:xs) is equivalent to (cons l r), also a good example of guard statements
-<span class="lineno">   92 </span>find_param_env :: String -&gt; Env -&gt; Value
-<span class="lineno">   93 </span><span class="decl"><span class="istickedoff">find_param_env s env = case env of</span>
-<span class="lineno">   94 </span><span class="spaces">    </span><span class="istickedoff">Env e -&gt; case e of</span>
-<span class="lineno">   95 </span><span class="spaces">        </span><span class="istickedoff">(x:xs) -&gt; case x of </span>
-<span class="lineno">   96 </span><span class="spaces">            </span><span class="istickedoff">Binding p v | p==s -&gt; v</span>
-<span class="lineno">   97 </span><span class="spaces">                        </span><span class="istickedoff">| <span class="tickonlytrue">otherwise</span> -&gt; (find_param_env s (Env xs))</span>
-<span class="lineno">   98 </span><span class="spaces">        </span><span class="istickedoff">[] -&gt; <span class="nottickedoff">error &quot;find_param_env parameter not found&quot;</span></span></span>
-<span class="lineno">   99 </span>
-<span class="lineno">  100 </span>
-<span class="lineno">  101 </span>-- helper function for extending the environment in the case of a closure
-<span class="lineno">  102 </span>-- zipWith is used because there is some annoying stuff with multiple parameters in a lambda and lists
-<span class="lineno">  103 </span>extend_env :: Env -&gt; [String] -&gt; [Value] -&gt; Env
-<span class="lineno">  104 </span><span class="decl"><span class="istickedoff">extend_env env p r = case env of</span>
-<span class="lineno">  105 </span><span class="spaces">    </span><span class="istickedoff">Env e -&gt; (Env (zipWith Binding p r ++ e))</span></span>
-<span class="lineno">  106 </span>
-<span class="lineno">  107 </span>
-<span class="lineno">  108 </span>-- helper function to show the output and for test cases
-<span class="lineno">  109 </span>serialize :: Value -&gt; String
-<span class="lineno">  110 </span><span class="decl"><span class="istickedoff">serialize v = case v of </span>
-<span class="lineno">  111 </span><span class="spaces">    </span><span class="istickedoff">NumV n -&gt; <span class="nottickedoff">show n</span></span>
-<span class="lineno">  112 </span><span class="spaces">    </span><span class="istickedoff">StrV s -&gt; show s</span>
-<span class="lineno">  113 </span><span class="spaces">    </span><span class="istickedoff">BoolV b -&gt; <span class="nottickedoff">show b</span></span>
-<span class="lineno">  114 </span><span class="spaces">    </span><span class="istickedoff">CloV c b e -&gt; <span class="nottickedoff">&quot;#&lt;procedure&gt;&quot;</span></span>
-<span class="lineno">  115 </span><span class="spaces">    </span><span class="istickedoff">PrimV o -&gt; <span class="nottickedoff">&quot;#&lt;primop&gt;&quot;</span></span></span>
-<span class="lineno">  116 </span>
-<span class="lineno">  117 </span>
-<span class="lineno">  118 </span>-- Checks whether expected is contained inside the error returned from evaluating expression
-<span class="lineno">  119 </span>assertError :: String -&gt; a -&gt; Assertion
-<span class="lineno">  120 </span><span class="decl"><span class="istickedoff">assertError expected expression = do</span>
-<span class="lineno">  121 </span><span class="spaces">    </span><span class="istickedoff">result &lt;- try (evaluate expression &gt;&gt; <span class="nottickedoff">return ()</span>)</span>
-<span class="lineno">  122 </span><span class="spaces">              </span><span class="istickedoff">:: IO (Either ErrorCall ())</span>
-<span class="lineno">  123 </span><span class="spaces">    </span><span class="istickedoff">case result of</span>
-<span class="lineno">  124 </span><span class="spaces">        </span><span class="istickedoff">Left err -&gt;</span>
-<span class="lineno">  125 </span><span class="spaces">            </span><span class="istickedoff">assertBool <span class="nottickedoff">(&quot;Unexpected error: &quot; ++ show err)</span></span>
-<span class="lineno">  126 </span><span class="spaces">                </span><span class="istickedoff">(expected `isInfixOf` show err)</span>
-<span class="lineno">  127 </span><span class="spaces">        </span><span class="istickedoff">Right _ -&gt;</span>
-<span class="lineno">  128 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">assertFailure &quot;Expected an error, but none occurred&quot;</span></span></span>
-<span class="lineno">  129 </span>
-<span class="lineno">  130 </span>-- Test Cases
-<span class="lineno">  131 </span>tests :: Test
-<span class="lineno">  132 </span><span class="decl"><span class="istickedoff">tests = TestList [ </span>
-<span class="lineno">  133 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp NumC&quot;</span> (NumV 4) (interp (NumC 4) <span class="nottickedoff">top_env</span>)), </span>
-<span class="lineno">  134 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp IdC&quot;</span> (BoolV True) (interp (IdC &quot;true&quot;) top_env)), </span>
-<span class="lineno">  135 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp StrC&quot;</span> (StrV &quot;hello&quot;) (interp (StrC &quot;hello&quot;) <span class="nottickedoff">top_env</span>)),</span>
-<span class="lineno">  136 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp IfC True&quot;</span> (NumV 1) (interp (IfC (IdC &quot;true&quot;) (NumC 1) <span class="nottickedoff">(NumC 2)</span>) top_env)),</span>
-<span class="lineno">  137 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp IfC False&quot;</span> (StrV &quot;2&quot;) (interp (IfC (IdC &quot;false&quot;) <span class="nottickedoff">(StrC &quot;1&quot;)</span> (StrC &quot;2&quot;)) top_env)),</span>
-<span class="lineno">  138 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp AppC +&quot;</span> (NumV 13) (interp (AppC (IdC &quot;+&quot;) [(NumC 4), (NumC 9)]) top_env)),</span>
-<span class="lineno">  139 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp AppC substring&quot;</span> (StrV &quot;llo&quot;) (interp (AppC (IdC &quot;substring&quot;) [(StrC &quot;Hello World&quot;), (NumC 2), (NumC 5)]) top_env)),</span>
-<span class="lineno">  140 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp LamC &gt;=&quot;</span> (CloV [&quot;x&quot;, &quot;y&quot;] (AppC (IdC &quot;&lt;=&quot;) [(IdC &quot;y&quot;), (IdC &quot;x&quot;)]) top_env) (interp (LamC [&quot;x&quot;, &quot;y&quot;] (AppC (IdC &quot;&lt;=&quot;) [(IdC &quot;y&quot;), (IdC &quot;x&quot;)])) top_env)),</span>
-<span class="lineno">  141 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp Apply LamC &gt;=&quot;</span> (BoolV True) (interp (AppC (LamC [&quot;x&quot;, &quot;y&quot;] (AppC (IdC &quot;&lt;=&quot;) [(IdC &quot;y&quot;), (IdC &quot;x&quot;)])) [(NumC 3), (NumC (-2))]) top_env)),</span>
-<span class="lineno">  142 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;interp: IfC test does not evaluate to boolean&quot; (interp (IfC (NumC <span class="nottickedoff">5</span>) <span class="nottickedoff">(NumC 1)</span> <span class="nottickedoff">(NumC 2)</span>) <span class="nottickedoff">top_env</span>)),</span>
-<span class="lineno">  143 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;interp: AppC parameter and argument lengths don't match&quot; (interp (AppC (LamC [<span class="nottickedoff">&quot;x&quot;</span>] <span class="nottickedoff">(IdC &quot;x&quot;)</span>) [<span class="nottickedoff">(NumC 22)</span>, <span class="nottickedoff">(NumC 15)</span>]) <span class="nottickedoff">top_env</span>)),</span>
-<span class="lineno">  144 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;interp: AppC function does not evaluate to CloV or PrimV&quot; (interp (AppC (IdC &quot;false&quot;) <span class="nottickedoff">[(NumC 3)]</span>) top_env)),</span>
-<span class="lineno">  145 </span><span class="spaces"></span><span class="istickedoff"></span>
-<span class="lineno">  146 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval +&quot;</span> (NumV 6) (prim_eval OpAdd [(NumV 2), (NumV 4)])),</span>
-<span class="lineno">  147 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval -&quot;</span> (NumV (-2)) (prim_eval OpSub [(NumV 2), (NumV 4)])),</span>
-<span class="lineno">  148 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval *&quot;</span> (NumV 8) (prim_eval OpMult [(NumV 2), (NumV 4)])),</span>
-<span class="lineno">  149 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval /&quot;</span> (NumV 0.5) (prim_eval OpDiv [(NumV 2), (NumV 4)])),</span>
-<span class="lineno">  150 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval &lt;=&quot;</span> (BoolV True) (prim_eval OpLe [(NumV 2), (NumV 4)])),</span>
-<span class="lineno">  151 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval substring&quot;</span> (StrV &quot; two&quot;) (prim_eval OpSubStr [(StrV &quot;one two three&quot;), (NumV 3), (NumV 7)])),</span>
-<span class="lineno">  152 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval strlen&quot;</span> (NumV 13) (prim_eval OpStrLen [(StrV &quot;one two three&quot;)])),</span>
-<span class="lineno">  153 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval =&quot;</span> (BoolV False) (prim_eval OpEq [(NumV 2), (NumV 4)])),</span>
-<span class="lineno">  154 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval =&quot;</span> (BoolV True) (prim_eval OpEq [(StrV &quot;hello&quot;), (StrV &quot;hello&quot;)])),</span>
-<span class="lineno">  155 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval =&quot;</span> (BoolV True) (prim_eval OpEq [(BoolV False), (BoolV False)])),</span>
-<span class="lineno">  156 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval =&quot;</span> (BoolV False) (prim_eval OpEq [(PrimV <span class="nottickedoff">OpSub</span>), <span class="nottickedoff">(PrimV OpSub)</span>])),</span>
-<span class="lineno">  157 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;prim_eval: invalid substring arguments: hello from 5 to 3&quot; (prim_eval OpSubStr [(StrV &quot;hello&quot;), (NumV 5), (NumV 3)])),</span>
-<span class="lineno">  158 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;test error&quot; (prim_eval OpErr [(StrV &quot;test error&quot;)])),</span>
-<span class="lineno">  159 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;prim_eval: invalid operation: OpAdd&quot; (prim_eval OpAdd [(StrV <span class="nottickedoff">&quot;hello&quot;</span>), <span class="nottickedoff">(NumV 2)</span>]))</span>
-<span class="lineno">  160 </span><span class="spaces">    </span><span class="istickedoff"></span>
-<span class="lineno">  161 </span><span class="spaces">    </span><span class="istickedoff">]</span></span>
-<span class="lineno">  162 </span>
-<span class="lineno">  163 </span>
-<span class="lineno">  164 </span>
-<span class="lineno">  165 </span>
-<span class="lineno">  166 </span>main :: IO Counts
-<span class="lineno">  167 </span><span class="decl"><span class="istickedoff">main = runTestTT tests</span></span>
-<span class="lineno">  168 </span>
+<span class="lineno">    1 </span>-- for coverage, run 
+<span class="lineno">    2 </span>-- rm -f program.tix
+<span class="lineno">    3 </span>-- ghc -fhpc Main.hs -o program
+<span class="lineno">    4 </span>-- ./program
+<span class="lineno">    5 </span>-- hpc markup program.tix
+<span class="lineno">    6 </span>import Test.HUnit
+<span class="lineno">    7 </span>import Control.Exception
+<span class="lineno">    8 </span>import Data.List (isInfixOf)
+<span class="lineno">    9 </span>
+<span class="lineno">   10 </span>-- Expressions
+<span class="lineno">   11 </span>data ExprC = NumC Double 
+<span class="lineno">   12 </span>            | IdC String
+<span class="lineno">   13 </span>            | StrC String
+<span class="lineno">   14 </span>            | IfC ExprC ExprC ExprC
+<span class="lineno">   15 </span>            | AppC ExprC [ExprC]
+<span class="lineno">   16 </span>            | LamC [String] ExprC
+<span class="lineno">   17 </span>            deriving (<span class="decl"><span class="istickedoff"><span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="istickedoff">Eq</span></span></span></span>)
+<span class="lineno">   18 </span>
+<span class="lineno">   19 </span>-- Values
+<span class="lineno">   20 </span>data PrimOp = OpAdd | OpSub | OpMult | OpDiv | OpLe | OpSubStr | OpStrLen | OpEq | OpErr deriving (<span class="decl"><span class="istickedoff"><span class="decl"><span class="istickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="istickedoff">Eq</span></span></span></span>)
+<span class="lineno">   21 </span>data Value = NumV Double
+<span class="lineno">   22 </span>            | BoolV Bool
+<span class="lineno">   23 </span>            | StrV String
+<span class="lineno">   24 </span>            | CloV [String] ExprC Env
+<span class="lineno">   25 </span>            | PrimV PrimOp
+<span class="lineno">   26 </span>            deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="istickedoff">Eq</span></span></span></span>)
+<span class="lineno">   27 </span>
+<span class="lineno">   28 </span>-- Environment
+<span class="lineno">   29 </span>data Env = Env [Binding] deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="istickedoff">Eq</span></span></span></span>)
+<span class="lineno">   30 </span>data Binding = Binding String Value deriving (<span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff"><span class="decl"><span class="nottickedoff">Show</span></span></span></span></span></span>, <span class="decl"><span class="istickedoff"><span class="decl"><span class="istickedoff">Eq</span></span></span></span>)
+<span class="lineno">   31 </span>
+<span class="lineno">   32 </span>top_env :: Env
+<span class="lineno">   33 </span><span class="decl"><span class="istickedoff">top_env = Env [</span>
+<span class="lineno">   34 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;+&quot; (PrimV OpAdd), </span>
+<span class="lineno">   35 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;-&quot; (PrimV OpSub), </span>
+<span class="lineno">   36 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;*&quot; (PrimV OpMult), </span>
+<span class="lineno">   37 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;/&quot; (PrimV OpDiv), </span>
+<span class="lineno">   38 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;&lt;=&quot; (PrimV OpLe), </span>
+<span class="lineno">   39 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;equal?&quot; (PrimV OpEq), </span>
+<span class="lineno">   40 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;true&quot; (BoolV True), </span>
+<span class="lineno">   41 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;false&quot; (BoolV False), </span>
+<span class="lineno">   42 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;substring&quot; (PrimV OpSubStr), </span>
+<span class="lineno">   43 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;strlen&quot; (PrimV OpStrLen), </span>
+<span class="lineno">   44 </span><span class="spaces">    </span><span class="istickedoff">Binding &quot;error&quot; (PrimV OpErr)]</span></span>
+<span class="lineno">   45 </span>
+<span class="lineno">   46 </span>
+<span class="lineno">   47 </span>-- converts the AST to a Value
+<span class="lineno">   48 </span>-- need an arrow between every parameter in the definition, the last element is still the return
+<span class="lineno">   49 </span>-- note a lot less parens needed, but indentation matters now
+<span class="lineno">   50 </span>interp :: ExprC -&gt; Env -&gt; Value
+<span class="lineno">   51 </span><span class="decl"><span class="istickedoff">interp e env = case e of</span>
+<span class="lineno">   52 </span><span class="spaces">    </span><span class="istickedoff">NumC n -&gt; NumV n</span>
+<span class="lineno">   53 </span><span class="spaces">    </span><span class="istickedoff">IdC name -&gt; (find_param_env name env)</span>
+<span class="lineno">   54 </span><span class="spaces">    </span><span class="istickedoff">StrC s -&gt; StrV s</span>
+<span class="lineno">   55 </span><span class="spaces">    </span><span class="istickedoff">IfC test t f -&gt; case (interp test env) of</span>
+<span class="lineno">   56 </span><span class="spaces">        </span><span class="istickedoff">BoolV True -&gt; (interp t <span class="nottickedoff">env</span>)</span>
+<span class="lineno">   57 </span><span class="spaces">        </span><span class="istickedoff">BoolV False -&gt; (interp f <span class="nottickedoff">env</span>)</span>
+<span class="lineno">   58 </span><span class="spaces">        </span><span class="istickedoff">_ -&gt; error (&quot;interp: IfC test does not evaluate to boolean: &quot; ++ <span class="nottickedoff">show e</span>)</span>
+<span class="lineno">   59 </span><span class="spaces">    </span><span class="istickedoff">LamC params body -&gt; CloV params body env</span>
+<span class="lineno">   60 </span><span class="spaces">    </span><span class="istickedoff">AppC fun args -&gt; </span>
+<span class="lineno">   61 </span><span class="spaces">        </span><span class="istickedoff">let funval = (interp fun env)</span>
+<span class="lineno">   62 </span><span class="spaces">            </span><span class="istickedoff">argvals = map (\(arg) -&gt; (interp arg env)) args</span>
+<span class="lineno">   63 </span><span class="spaces">        </span><span class="istickedoff">in case funval of</span>
+<span class="lineno">   64 </span><span class="spaces">            </span><span class="istickedoff">CloV params body clo_env | (length params) == (length argvals) -&gt; (interp body (extend_env clo_env params argvals))</span>
+<span class="lineno">   65 </span><span class="spaces">                            </span><span class="istickedoff">| <span class="tickonlytrue">otherwise</span> -&gt; error (&quot;interp: AppC parameter and argument lengths don't match&quot; ++ <span class="nottickedoff">show e</span>)</span>
+<span class="lineno">   66 </span><span class="spaces">            </span><span class="istickedoff">PrimV op -&gt; (prim_eval op argvals)</span>
+<span class="lineno">   67 </span><span class="spaces">            </span><span class="istickedoff">_ -&gt; error (&quot;interp: AppC function does not evaluate to CloV or PrimV&quot; ++ <span class="nottickedoff">show e</span>)</span></span>
+<span class="lineno">   68 </span>
+<span class="lineno">   69 </span>
+<span class="lineno">   70 </span>-- Returns the value returned from applying an operation to its args
+<span class="lineno">   71 </span>prim_eval :: PrimOp -&gt; [Value] -&gt; Value
+<span class="lineno">   72 </span><span class="decl"><span class="istickedoff">prim_eval op args = case (op, args) of</span>
+<span class="lineno">   73 </span><span class="spaces">    </span><span class="istickedoff">(OpAdd, [NumV a, NumV b]) -&gt; NumV (a + b)</span>
+<span class="lineno">   74 </span><span class="spaces">    </span><span class="istickedoff">(OpSub, [NumV a, NumV b]) -&gt; NumV (a - b)</span>
+<span class="lineno">   75 </span><span class="spaces">    </span><span class="istickedoff">(OpMult, [NumV a, NumV b]) -&gt; NumV (a * b)</span>
+<span class="lineno">   76 </span><span class="spaces">    </span><span class="istickedoff">(OpDiv, [NumV a, NumV b]) -&gt; NumV (a / b)</span>
+<span class="lineno">   77 </span><span class="spaces">    </span><span class="istickedoff">(OpLe, [NumV a, NumV b]) -&gt; BoolV (a &lt;= b)</span>
+<span class="lineno">   78 </span><span class="spaces">    </span><span class="istickedoff">(OpEq, [NumV a, NumV b]) -&gt; BoolV (a == b)</span>
+<span class="lineno">   79 </span><span class="spaces">    </span><span class="istickedoff">(OpEq, [BoolV a, BoolV b]) -&gt; BoolV (a == b)</span>
+<span class="lineno">   80 </span><span class="spaces">    </span><span class="istickedoff">(OpEq, [StrV a, StrV b]) -&gt; BoolV (a == b)</span>
+<span class="lineno">   81 </span><span class="spaces">    </span><span class="istickedoff">(OpEq, [a, b]) -&gt; BoolV False</span>
+<span class="lineno">   82 </span><span class="spaces">    </span><span class="istickedoff">(OpStrLen, [StrV s]) -&gt; NumV (fromIntegral (length s))</span>
+<span class="lineno">   83 </span><span class="spaces">    </span><span class="istickedoff">(OpSubStr, [StrV s, NumV start, NumV stop]) </span>
+<span class="lineno">   84 </span><span class="spaces">        </span><span class="istickedoff">| fromInteger (round start) == start </span>
+<span class="lineno">   85 </span><span class="spaces">        </span><span class="istickedoff">&amp;&amp; fromInteger (round stop) == stop</span>
+<span class="lineno">   86 </span><span class="spaces">        </span><span class="istickedoff">&amp;&amp; start &gt;= 0</span>
+<span class="lineno">   87 </span><span class="spaces">        </span><span class="istickedoff">&amp;&amp; start &lt;= stop</span>
+<span class="lineno">   88 </span><span class="spaces">        </span><span class="istickedoff">&amp;&amp; stop &lt;= (fromIntegral (length s))</span>
+<span class="lineno">   89 </span><span class="spaces">            </span><span class="istickedoff">-&gt; StrV (drop (round start) (take (round stop) s))</span>
+<span class="lineno">   90 </span><span class="spaces">        </span><span class="istickedoff">| <span class="tickonlytrue">otherwise</span> -&gt; error (&quot;prim_eval: invalid substring arguments: &quot; ++ s ++ &quot; from &quot; ++ show (round start) ++ &quot; to &quot; ++ show (round stop))</span>
+<span class="lineno">   91 </span><span class="spaces">    </span><span class="istickedoff">(OpErr, [e]) -&gt; error (serialize e)</span>
+<span class="lineno">   92 </span><span class="spaces">    </span><span class="istickedoff">_ -&gt; error (&quot;prim_eval: invalid operation: &quot; ++ show op ++ <span class="nottickedoff">&quot; &quot; ++ show args</span>)</span></span>
+<span class="lineno">   93 </span>
+<span class="lineno">   94 </span>
+<span class="lineno">   95 </span>-- helper function for finding parameters in the environment
+<span class="lineno">   96 </span>-- (x:xs) is equivalent to (cons l r), also a good example of guard statements
+<span class="lineno">   97 </span>find_param_env :: String -&gt; Env -&gt; Value
+<span class="lineno">   98 </span><span class="decl"><span class="istickedoff">find_param_env s env = case env of</span>
+<span class="lineno">   99 </span><span class="spaces">    </span><span class="istickedoff">Env e -&gt; case e of</span>
+<span class="lineno">  100 </span><span class="spaces">        </span><span class="istickedoff">(x:xs) -&gt; case x of </span>
+<span class="lineno">  101 </span><span class="spaces">            </span><span class="istickedoff">Binding p v | p==s -&gt; v</span>
+<span class="lineno">  102 </span><span class="spaces">                        </span><span class="istickedoff">| <span class="tickonlytrue">otherwise</span> -&gt; (find_param_env s (Env xs))</span>
+<span class="lineno">  103 </span><span class="spaces">        </span><span class="istickedoff">[] -&gt; <span class="nottickedoff">error &quot;find_param_env parameter not found&quot;</span></span></span>
+<span class="lineno">  104 </span>
+<span class="lineno">  105 </span>
+<span class="lineno">  106 </span>-- helper function for extending the environment in the case of a closure
+<span class="lineno">  107 </span>-- zipWith is used because there is some annoying stuff with multiple parameters in a lambda and lists
+<span class="lineno">  108 </span>extend_env :: Env -&gt; [String] -&gt; [Value] -&gt; Env
+<span class="lineno">  109 </span><span class="decl"><span class="istickedoff">extend_env env p r = case env of</span>
+<span class="lineno">  110 </span><span class="spaces">    </span><span class="istickedoff">Env e -&gt; (Env (zipWith Binding p r ++ e))</span></span>
+<span class="lineno">  111 </span>
+<span class="lineno">  112 </span>
+<span class="lineno">  113 </span>-- helper function to show the output and for test cases
+<span class="lineno">  114 </span>serialize :: Value -&gt; String
+<span class="lineno">  115 </span><span class="decl"><span class="istickedoff">serialize v = case v of </span>
+<span class="lineno">  116 </span><span class="spaces">    </span><span class="istickedoff">NumV n -&gt; show n</span>
+<span class="lineno">  117 </span><span class="spaces">    </span><span class="istickedoff">StrV s -&gt; show s</span>
+<span class="lineno">  118 </span><span class="spaces">    </span><span class="istickedoff">BoolV b -&gt; show b</span>
+<span class="lineno">  119 </span><span class="spaces">    </span><span class="istickedoff">CloV c b e -&gt; &quot;#&lt;procedure&gt;&quot;</span>
+<span class="lineno">  120 </span><span class="spaces">    </span><span class="istickedoff">PrimV o -&gt; &quot;#&lt;primop&gt;&quot;</span></span>
+<span class="lineno">  121 </span>
+<span class="lineno">  122 </span>
+<span class="lineno">  123 </span>-- Checks whether expected is contained inside the error returned from evaluating expression
+<span class="lineno">  124 </span>assertError :: String -&gt; a -&gt; Assertion
+<span class="lineno">  125 </span><span class="decl"><span class="istickedoff">assertError expected expression = do</span>
+<span class="lineno">  126 </span><span class="spaces">    </span><span class="istickedoff">result &lt;- try (evaluate expression &gt;&gt; <span class="nottickedoff">return ()</span>)</span>
+<span class="lineno">  127 </span><span class="spaces">              </span><span class="istickedoff">:: IO (Either ErrorCall ())</span>
+<span class="lineno">  128 </span><span class="spaces">    </span><span class="istickedoff">case result of</span>
+<span class="lineno">  129 </span><span class="spaces">        </span><span class="istickedoff">Left err -&gt;</span>
+<span class="lineno">  130 </span><span class="spaces">            </span><span class="istickedoff">assertBool <span class="nottickedoff">(&quot;Unexpected error: &quot; ++ show err)</span></span>
+<span class="lineno">  131 </span><span class="spaces">                </span><span class="istickedoff">(expected `isInfixOf` show err)</span>
+<span class="lineno">  132 </span><span class="spaces">        </span><span class="istickedoff">Right _ -&gt;</span>
+<span class="lineno">  133 </span><span class="spaces">            </span><span class="istickedoff"><span class="nottickedoff">assertFailure &quot;Expected an error, but none occurred&quot;</span></span></span>
+<span class="lineno">  134 </span>
+<span class="lineno">  135 </span>-- Test Cases
+<span class="lineno">  136 </span>tests :: Test
+<span class="lineno">  137 </span><span class="decl"><span class="istickedoff">tests = TestList [ </span>
+<span class="lineno">  138 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp NumC&quot;</span> (NumV 4) (interp (NumC 4) <span class="nottickedoff">top_env</span>)), </span>
+<span class="lineno">  139 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp IdC&quot;</span> (BoolV True) (interp (IdC &quot;true&quot;) top_env)), </span>
+<span class="lineno">  140 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp StrC&quot;</span> (StrV &quot;hello&quot;) (interp (StrC &quot;hello&quot;) <span class="nottickedoff">top_env</span>)),</span>
+<span class="lineno">  141 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp IfC True&quot;</span> (NumV 1) (interp (IfC (IdC &quot;true&quot;) (NumC 1) <span class="nottickedoff">(NumC 2)</span>) top_env)),</span>
+<span class="lineno">  142 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp IfC False&quot;</span> (StrV &quot;2&quot;) (interp (IfC (IdC &quot;false&quot;) <span class="nottickedoff">(StrC &quot;1&quot;)</span> (StrC &quot;2&quot;)) top_env)),</span>
+<span class="lineno">  143 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp AppC +&quot;</span> (NumV 13) (interp (AppC (IdC &quot;+&quot;) [(NumC 4), (NumC 9)]) top_env)),</span>
+<span class="lineno">  144 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp AppC substring&quot;</span> (StrV &quot;llo&quot;) (interp (AppC (IdC &quot;substring&quot;) [(StrC &quot;Hello World&quot;), (NumC 2), (NumC 5)]) top_env)),</span>
+<span class="lineno">  145 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp LamC &gt;=&quot;</span> (CloV [&quot;x&quot;, &quot;y&quot;] (AppC (IdC &quot;&lt;=&quot;) [(IdC &quot;y&quot;), (IdC &quot;x&quot;)]) top_env) (interp (LamC [&quot;x&quot;, &quot;y&quot;] (AppC (IdC &quot;&lt;=&quot;) [(IdC &quot;y&quot;), (IdC &quot;x&quot;)])) top_env)),</span>
+<span class="lineno">  146 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;interp Apply LamC &gt;=&quot;</span> (BoolV True) (interp (AppC (LamC [&quot;x&quot;, &quot;y&quot;] (AppC (IdC &quot;&lt;=&quot;) [(IdC &quot;y&quot;), (IdC &quot;x&quot;)])) [(NumC 3), (NumC (-2))]) top_env)),</span>
+<span class="lineno">  147 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;interp: IfC test does not evaluate to boolean&quot; (interp (IfC (NumC <span class="nottickedoff">5</span>) <span class="nottickedoff">(NumC 1)</span> <span class="nottickedoff">(NumC 2)</span>) <span class="nottickedoff">top_env</span>)),</span>
+<span class="lineno">  148 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;interp: AppC parameter and argument lengths don't match&quot; (interp (AppC (LamC [<span class="nottickedoff">&quot;x&quot;</span>] <span class="nottickedoff">(IdC &quot;x&quot;)</span>) [<span class="nottickedoff">(NumC 22)</span>, <span class="nottickedoff">(NumC 15)</span>]) <span class="nottickedoff">top_env</span>)),</span>
+<span class="lineno">  149 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;interp: AppC function does not evaluate to CloV or PrimV&quot; (interp (AppC (IdC &quot;false&quot;) <span class="nottickedoff">[(NumC 3)]</span>) top_env)),</span>
+<span class="lineno">  150 </span><span class="spaces"></span><span class="istickedoff"></span>
+<span class="lineno">  151 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval +&quot;</span> (NumV 6) (prim_eval OpAdd [(NumV 2), (NumV 4)])),</span>
+<span class="lineno">  152 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval -&quot;</span> (NumV (-2)) (prim_eval OpSub [(NumV 2), (NumV 4)])),</span>
+<span class="lineno">  153 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval *&quot;</span> (NumV 8) (prim_eval OpMult [(NumV 2), (NumV 4)])),</span>
+<span class="lineno">  154 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval /&quot;</span> (NumV 0.5) (prim_eval OpDiv [(NumV 2), (NumV 4)])),</span>
+<span class="lineno">  155 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval &lt;=&quot;</span> (BoolV True) (prim_eval OpLe [(NumV 2), (NumV 4)])),</span>
+<span class="lineno">  156 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval substring&quot;</span> (StrV &quot; two&quot;) (prim_eval OpSubStr [(StrV &quot;one two three&quot;), (NumV 3), (NumV 7)])),</span>
+<span class="lineno">  157 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval strlen&quot;</span> (NumV 13) (prim_eval OpStrLen [(StrV &quot;one two three&quot;)])),</span>
+<span class="lineno">  158 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval =&quot;</span> (BoolV False) (prim_eval OpEq [(NumV 2), (NumV 4)])),</span>
+<span class="lineno">  159 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval =&quot;</span> (BoolV True) (prim_eval OpEq [(StrV &quot;hello&quot;), (StrV &quot;hello&quot;)])),</span>
+<span class="lineno">  160 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval =&quot;</span> (BoolV True) (prim_eval OpEq [(BoolV False), (BoolV False)])),</span>
+<span class="lineno">  161 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;prim_eval =&quot;</span> (BoolV False) (prim_eval OpEq [(PrimV <span class="nottickedoff">OpSub</span>), <span class="nottickedoff">(PrimV OpSub)</span>])),</span>
+<span class="lineno">  162 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;prim_eval: invalid substring arguments: hello from 5 to 3&quot; (prim_eval OpSubStr [(StrV &quot;hello&quot;), (NumV 5), (NumV 3)])),</span>
+<span class="lineno">  163 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;test error&quot; (prim_eval OpErr [(StrV &quot;test error&quot;)])),</span>
+<span class="lineno">  164 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertError &quot;prim_eval: invalid operation: OpAdd&quot; (prim_eval OpAdd [(StrV <span class="nottickedoff">&quot;hello&quot;</span>), <span class="nottickedoff">(NumV 2)</span>])),</span>
+<span class="lineno">  165 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;show ExprC&quot;</span> &quot;NumC 1.0&quot; (show (NumC 1))),</span>
+<span class="lineno">  166 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertBool <span class="nottickedoff">&quot;equal ExprC&quot;</span> (NumC 1 == NumC 1)),</span>
+<span class="lineno">  167 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertBool <span class="nottickedoff">&quot;values are not equal (not equal test)&quot;</span> (NumV 1 /= NumV 2)),</span>
+<span class="lineno">  168 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertBool <span class="nottickedoff">&quot;expressions differ&quot;</span> (NumC 1 /= NumC 2)),</span>
+<span class="lineno">  169 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertBool <span class="nottickedoff">&quot;operations differ&quot;</span> (OpAdd /= OpSub)),</span>
+<span class="lineno">  170 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertBool <span class="nottickedoff">&quot;environments differ&quot;</span> (Env [] /= top_env)),</span>
+<span class="lineno">  171 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertBool <span class="nottickedoff">&quot;bindings differ&quot;</span> (Binding &quot;x&quot; <span class="nottickedoff">(NumV 1)</span> /= Binding &quot;y&quot; <span class="nottickedoff">(NumV 1)</span>)),</span>
+<span class="lineno">  172 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;serialize number&quot;</span> &quot;4.0&quot; (serialize (NumV 4))),</span>
+<span class="lineno">  173 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;serialize string&quot;</span> &quot;\&quot;hello\&quot;&quot; (serialize (StrV &quot;hello&quot;))),</span>
+<span class="lineno">  174 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;serialize boolean&quot;</span> &quot;True&quot; (serialize (BoolV True))),</span>
+<span class="lineno">  175 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;serialize closure&quot;</span> &quot;#&lt;procedure&gt;&quot; (serialize (CloV <span class="nottickedoff">[&quot;x&quot;]</span> <span class="nottickedoff">(IdC &quot;x&quot;)</span> <span class="nottickedoff">top_env</span>))),</span>
+<span class="lineno">  176 </span><span class="spaces">    </span><span class="istickedoff">TestCase (assertEqual <span class="nottickedoff">&quot;serialize primitive&quot;</span> &quot;#&lt;primop&gt;&quot; (serialize (PrimV <span class="nottickedoff">OpAdd</span>)))</span>
+<span class="lineno">  177 </span><span class="spaces">    </span><span class="istickedoff">]</span></span>
+<span class="lineno">  178 </span>
+<span class="lineno">  179 </span>
+<span class="lineno">  180 </span>
+<span class="lineno">  181 </span>
+<span class="lineno">  182 </span>main :: IO Counts
+<span class="lineno">  183 </span><span class="decl"><span class="istickedoff">main = runTestTT tests</span></span>
+<span class="lineno">  184 </span>
 
 </pre>
 </body>
